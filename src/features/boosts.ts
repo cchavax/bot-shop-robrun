@@ -31,12 +31,12 @@ const BOOST_FOOTER = "Sistema de Boosts";
 const REWARDS_FOOTER = "Sistema de Recompensas";
 const BOOST_COLOR = 0xf47fff; // rosa/violeta, el color de los boosts de Discord
 // Emoji de "recompensa" para el panel combinado (distinto del :gift: que usan los sorteos).
-const GIFT_EMOJI = "<a:gift:1565408638913482763>";
-const BOOST_EMOJI = "<a:boost:1565407668171186268>";
-const HEART_EMOJI = "<a:boost_gems_month_24:1565408940714623017>";
-const HEARTS_EMOJI = "<a:flyingredhearts:1565413398303215766>";
+const GIFT_EMOJI = "🎁";
+const BOOST_EMOJI = "🚀";
+const HEART_EMOJI = "💎";
+const HEARTS_EMOJI = "❤️";
 const REWARDS_COLOR = 0xe74c3c; // rojo
-const MEMBER_EMOJI = "<:19492membres:1565184515293581492>";
+const MEMBER_EMOJI = "👥";
 const DEFAULT_REWARD = "Por definir";
 
 interface BoostsConfig {

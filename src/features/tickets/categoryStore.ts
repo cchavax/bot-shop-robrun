@@ -7,6 +7,7 @@ import type { Guild } from "discord.js";
 import { normalizeRoleName } from "../../ranks.js";
 import { getValue, setValue } from "../../store.js";
 import { APPLICATION_CATEGORIES } from "./applicationCategories.js";
+import { APPLICATIONS_ENABLED } from "./applicationCategories.js";
 import { type ResolvedCategory, TICKET_CATEGORIES, type TicketCategory } from "./categories.js";
 
 const CONFIG_KEY = "ticketCategories";
@@ -38,7 +39,8 @@ export async function getCategories(guild: Guild, type: CategoryType): Promise<R
 }
 
 export async function getAllCategories(guild: Guild): Promise<ResolvedCategory[]> {
-  return [...(await getCategories(guild, "support")), ...(await getCategories(guild, "applications"))];
+  const support = await getCategories(guild, "support");
+  return APPLICATIONS_ENABLED ? [...support, ...(await getCategories(guild, "applications"))] : support;
 }
 
 export async function findCategory(guild: Guild, key: string): Promise<ResolvedCategory | undefined> {

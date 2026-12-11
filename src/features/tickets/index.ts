@@ -3,6 +3,8 @@ import {
   ActionRowBuilder,
   AttachmentBuilder,
   type ButtonInteraction,
+  StringSelectMenuBuilder,
+  type StringSelectMenuInteraction,
   ButtonBuilder,
   ButtonStyle,
   ChannelType,
@@ -51,6 +53,7 @@ import {
   resetCategories,
   saveCategories,
 } from "./categoryStore.js";
+import { APPLICATIONS_ENABLED } from "./applicationCategories.js";
 import {
   type Rating,
   getRecordById,
@@ -71,28 +74,28 @@ const TICKET_COLOR = 0x6c3ce9;
 const FORM_PREFIX = "ticket:form:";
 const MIN_INACTIVITY_MS = 10 * 60_000;
 
-const TICKET_EMOJI = "<:ticket:1565178754542604339>";
+const TICKET_EMOJI = "🎫";
 const TICKET_FOOTER = "Sistema de Tickets";
 
 // Botones dentro de un ticket (reclamar / derivar / cerrar) y los mensajes sueltos que avisan lo mismo.
-const CLAIM_EMOJI = "<:75219regles:1565185230732791899>";
-const DERIVE_EMOJI = "<:share:1565177594515820697>";
-const CLOSE_EMOJI = "<:80091fermer:1565185305902977064>";
-const INACTIVITY_EMOJI = "<a:orange_loading:1565378469993513111>";
+const CLAIM_EMOJI = "📌";
+const DERIVE_EMOJI = "↪️";
+const CLOSE_EMOJI = "🔒";
+const INACTIVITY_EMOJI = "⏳";
 
 // Estado de una categoría de postulación (se está aceptando / cerrada por ahora).
-const STATUS_ONLINE_EMOJI = "<a:statusonline:1565376989639090370>";
-const STATUS_OFFLINE_EMOJI = "<a:statusoffline:1565377039987376319>";
+const STATUS_ONLINE_EMOJI = "🟢";
+const STATUS_OFFLINE_EMOJI = "🔴";
 
 // Encuesta de satisfacción por DM (solo bien/mal) y su resultado en el mensaje de feedback.
-const RATE_LIKE_EMOJI = "<:84613like:1565185331685359727>";
-const RATE_DISLIKE_EMOJI = "<:63157dislike:1565185083206537287>";
-const RATE_NEUTRAL_EMOJI = "<:yellow_dot:1565178090987200543>"; // solo para calificaciones viejas en "indiferente"
+const RATE_LIKE_EMOJI = "👍";
+const RATE_DISLIKE_EMOJI = "👎";
+const RATE_NEUTRAL_EMOJI = "🟡"; // solo para calificaciones viejas en "indiferente"
 
 // Stats agregadas de un staff (bien / no respondieron / mal).
-const STATS_GOOD_EMOJI = "<:goodconektion:1565381918650925126>";
-const STATS_NEUTRAL_EMOJI = "<:conektionokay:1565381970945646877>";
-const STATS_BAD_EMOJI = "<:conektionbad:1565382021788864626>";
+const STATS_GOOD_EMOJI = "🟢";
+const STATS_NEUTRAL_EMOJI = "🟡";
+const STATS_BAD_EMOJI = "🔴";
 
 interface TicketConfig {
   categoryId?: string;
@@ -179,6 +182,25 @@ function categoryButtons(categories: readonly ResolvedCategory[], isOpen: (c: Re
   );
 }
 
+const SELECT_ID = "ticket:select";
+
+/** Menú desplegable del panel de soporte: una opción por categoría. */
+function categoryMenu(categories: readonly ResolvedCategory[]) {
+  return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+    new StringSelectMenuBuilder()
+      .setCustomId(SELECT_ID)
+      .setPlaceholder("Selecciona el tipo de atencion")
+      .addOptions(
+        categories.slice(0, 25).map((c) => ({
+          label: c.label.slice(0, 100),
+          description: c.description.slice(0, 100),
+          value: c.key,
+          emoji: c.emoji,
+        })),
+      ),
+  );
+}
+
 const slug = (s: string): string =>
   s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 20) || "usuario";
 
@@ -226,8 +248,24 @@ async function panelTarget(interaction: ChatInputCommandInteraction): Promise<Te
 }
 
 // ---------- comandos ----------
+type CommandJson = ReturnType<SlashCommandBuilder["toJSON"]>;
+type OptionJson = NonNullable<CommandJson["options"]>[number];
+
+/** Con las postulaciones apagadas, saca su grupo de subcomandos y la opción "Postulaciones" de los menús. */
+function applyApplicationsFlag(json: CommandJson): CommandJson {
+  if (APPLICATIONS_ENABLED) return json;
+  const clean = (o: OptionJson): OptionJson => {
+    const copy = { ...o } as Record<string, unknown>;
+    if (Array.isArray(copy.choices)) copy.choices = copy.choices.filter((c: { value: unknown }) => c.value !== "applications");
+    if (Array.isArray(copy.options)) copy.options = (copy.options as OptionJson[]).map(clean);
+    return copy as unknown as OptionJson;
+  };
+  return { ...json, options: (json.options ?? []).filter((o) => o.name !== "postulaciones").map(clean) };
+}
+
 const ticketCommand: Command = {
-  data: new SlashCommandBuilder()
+  data: applyApplicationsFlag(
+    new SlashCommandBuilder()
     .setName("ticket")
     .setDescription("Sistema de tickets")
     .setContexts(InteractionContextType.Guild)
@@ -365,7 +403,7 @@ const ticketCommand: Command = {
                 .setRequired(true)
                 .addChoices({ name: "Soporte", value: "support" }, { name: "Postulaciones", value: "applications" }),
             )
-            .addStringOption((o) => o.setName("nombre").setDescription("Nombre, ej. Reportar jugador").setRequired(true).setMaxLength(40))
+            .addStringOption((o) => o.setName("nombre").setDescription("Nombre, ej. Comprar").setRequired(true).setMaxLength(40))
             .addStringOption((o) =>
               o.setName("emoji").setDescription("Emoji del botón (uno común o uno del servidor)").setRequired(true),
             )
@@ -396,6 +434,7 @@ const ticketCommand: Command = {
         ),
     )
     .toJSON(),
+  ),
 
   async autocomplete(interaction: AutocompleteInteraction): Promise<void> {
     const guild = interaction.guild;
@@ -535,13 +574,13 @@ const ticketCommand: Command = {
       return;
     }
     const embed = (await ticketEmbed(guild))
-      .setTitle(`${TICKET_EMOJI} Centro de ayuda`)
+      .setTitle("Sistema de Soporte")
       .setDescription(
-        "Elegí el tipo de ticket que necesitás. Se va a crear un canal privado entre vos y el staff.\n\n" +
-          categories.map((c) => `${c.emoji} **${c.label}**: ${c.description}`).join("\n"),
+        "✨ **Selecciona el tipo de atención que necesitas abajo:**\n\n" +
+          categories.map((c) => `${c.emoji} **${c.label}** — ${c.description}`).join("\n"),
       )
-      .setThumbnail(interaction.client.user.displayAvatarURL());
-    const sent = await target.send({ embeds: [embed], components: [categoryButtons(categories)] }).catch(() => null);
+      .setFooter({ text: "Sistema de Soporte - Selecciona una opcion en el menu", iconURL: interaction.client.user.displayAvatarURL() });
+    const sent = await target.send({ embeds: [embed], components: [categoryMenu(categories)] }).catch(() => null);
     if (!sent) {
       const problem = await channelProblem(guild, target.id);
       await interaction.reply(ephemeral(`⚠️ No pude publicar el panel en <#${target.id}>${problem ? `: ${problem}` : "."}`));
@@ -645,7 +684,7 @@ async function handleCategories(interaction: ChatInputCommandInteraction, guild:
       return `${c.emoji} **${c.label}** — ${c.description} *(atiende: ${who})*`;
     };
     const sections: string[] = [];
-    for (const type of ["support", "applications"] as const) {
+    for (const type of (APPLICATIONS_ENABLED ? (["support", "applications"] as const) : (["support"] as const))) {
       const list = await getCategories(guild, type);
       sections.push(`**${PANEL_NAMES[type]}**\n${list.length > 0 ? list.map(describe).join("\n") : "*(ninguna)*"}`);
     }
@@ -766,7 +805,7 @@ async function openChecks(guild: Guild, key: string, userId: string): Promise<{ 
   return { cfg, cat };
 }
 
-async function openTicket(i: ButtonInteraction, key: string): Promise<void> {
+async function openTicket(i: ButtonInteraction | StringSelectMenuInteraction, key: string): Promise<void> {
   const guild = i.guild;
   if (!guild) return;
   const checks = await openChecks(guild, key, i.user.id);
@@ -1178,6 +1217,16 @@ export const tickets: Feature = {
   async handleInteraction(interaction: Interaction): Promise<boolean> {
     if (interaction.isModalSubmit() && interaction.customId.startsWith(FORM_PREFIX)) {
       await handleForm(interaction);
+      return true;
+    }
+    if (interaction.isStringSelectMenu() && interaction.customId === SELECT_ID) {
+      const key = interaction.values[0];
+      const guild = interaction.guild;
+      if (!key || !guild) return true;
+      await openTicket(interaction, key);
+      // Deja el menú sin selección, para que se pueda volver a elegir la misma opción.
+      const categories = await getCategories(guild, "support");
+      if (categories.length > 0) await interaction.message.edit({ components: [categoryMenu(categories)] }).catch(() => {});
       return true;
     }
     if (!interaction.isButton()) return false;

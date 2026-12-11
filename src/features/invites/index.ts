@@ -48,6 +48,8 @@ interface InvitesData {
   pendingByInvitee: Record<string, string>;
   /** inviteeId -> aviso de ingreso en el canal de invitaciones, para actualizarlo cuando se verifica o se va. */
   joinMessages?: Record<string, { channelId: string; messageId: string }>;
+  /** inviteeId -> inviterId de quienes YA sumaron una vez: si se van y vuelven a entrar, no suman de nuevo. */
+  credited?: Record<string, string>;
   /** Canal donde se avisan los ingresos, verificaciones y reclamos. Se define con `/invitaciones config`. */
   logChannelId?: string;
   /** Dónde quedó fijado el top de invitadores, para poder editarlo solo cuando cambian los números. */
@@ -56,21 +58,21 @@ interface InvitesData {
 
 const MILESTONES_KEY = "inviteMilestones";
 const INVITES_FOOTER = "Sistema de Invitaciones";
-const GIVEAWAY_EMOJI = "<a:giveaway:1565385637706862644>";
-const GIFT_EMOJI = "<:gift:1565168105997471815>";
+const GIVEAWAY_EMOJI = "🎉";
+const GIFT_EMOJI = "🎁";
 const MILESTONE_COLOR = 0xe74c3c;
 
-// Emojis de los avisos (del servidor de Aura). Cuando se defina el set fijo, se cambian acá.
+// Emojis de los avisos (comunes de Discord, andan en cualquier servidor).
 const EMOJI = {
-  pending: "<:yellow_dot:1565178090987200543>",
-  confirmed: "<:green_dot:1565177981855465566>",
-  discarded: "<:red_dot:1565178036309983234>",
-  member: "<:19492membres:1565184515293581492>",
-  link: "<:50494lien:1565184903060914337>",
-  verified: "<a:black_verification:1565149595007189052>",
-  stats: "<:41378statistiques:1565184690808168478>",
-  left: "<:80091fermer:1565185305902977064>",
-  unknown: "<:34996chercher:1565184593450246154>",
+  pending: "🟡",
+  confirmed: "🟢",
+  discarded: "🔴",
+  member: "👥",
+  link: "🔗",
+  verified: "✅",
+  stats: "📊",
+  left: "🔒",
+  unknown: "🔎",
 };
 
 const plural = (n: number) => `**${n}** invitado${n === 1 ? "" : "s"} verificado${n === 1 ? "" : "s"}`;
@@ -150,17 +152,20 @@ const inviteCache = new Map<string, InviteSnapshot[]>();
 // Si entran dos personas casi juntas, se procesan de a una (si no, las dos comparan contra la misma foto).
 const joinQueues = new Map<string, Promise<void>>();
 
-async function snapshotInvites(guild: Guild): Promise<InviteSnapshot[]> {
+/** Foto de las invitaciones del servidor, o null si no se pudieron leer (no se debe confundir con "no hay ninguna"). */
+async function snapshotInvites(guild: Guild): Promise<InviteSnapshot[] | null> {
   const invites = await guild.invites.fetch().catch((err) => {
     log.warn("invitaciones", `No pude leer las invitaciones de ${guild.name} (¿me falta "Gestionar servidor"?): ${(err as Error).message}`);
     return null;
   });
-  if (!invites) return [];
+  if (!invites) return null;
   return [...invites.values()].map((i) => ({ code: i.code, uses: i.uses ?? 0, inviterId: i.inviter?.id, maxUses: i.maxUses ?? 0 }));
 }
 
 async function refreshCache(guild: Guild): Promise<void> {
-  inviteCache.set(guild.id, await snapshotInvites(guild));
+  const snapshot = await snapshotInvites(guild);
+  // Si falló la lectura se conserva la foto anterior: pisarla con una vacía haría atribuir mal el próximo ingreso.
+  if (snapshot) inviteCache.set(guild.id, snapshot);
 }
 
 async function sendToLog(guild: Guild, message: string | Notice): Promise<Message | null> {
@@ -201,10 +206,20 @@ export async function pendingInvitees(guildId: string): Promise<string[]> {
 // ---------- eventos: alguien entra o se va ----------
 async function onMemberAdd(member: GuildMember): Promise<void> {
   const guild = member.guild;
-  const before = inviteCache.get(guild.id) ?? [];
+  // Los bots no verifican ni cuentan como invitados.
+  if (member.user.bot) return;
+  const before = inviteCache.get(guild.id);
   await new Promise((resolve) => setTimeout(resolve, DETECTION_DELAY_MS));
   const after = await snapshotInvites(guild);
-  inviteCache.set(guild.id, after);
+  if (after) inviteCache.set(guild.id, after);
+
+  // Sin foto de "antes" o de "después" no se puede comparar: mejor decir que no se sabe que acreditar a otra persona.
+  if (!before || !after) {
+    const reason = "no pude leer las invitaciones del servidor (revisá que tenga el permiso Gestionar servidor)";
+    log.warn("invitaciones", `${member.user.tag} entró a ${guild.name} pero ${reason}.`);
+    await sendToLog(guild, notice.unknown(member.id, reason));
+    return;
+  }
 
   const used = detectUsedInvite(before, after);
   if (!used?.inviterId || used.inviterId === member.id) {
@@ -217,6 +232,11 @@ async function onMemberAdd(member: GuildMember): Promise<void> {
   }
 
   const data = await getData(guild.id);
+  if (data.credited?.[member.id]) {
+    log.info("invitaciones", `${member.user.tag} volvió a entrar a ${guild.name}: ya había sumado antes, no suma de nuevo.`);
+    await sendToLog(guild, notice.unknown(member.id, "ya había sumado antes para alguien; si vuelve a entrar no cuenta de nuevo"));
+    return;
+  }
   data.pendingByInvitee[member.id] = used.inviterId;
   await setData(guild.id, data);
 
@@ -256,6 +276,7 @@ export async function creditVerifiedInvite(member: GuildMember): Promise<void> {
   const inviterId = data.pendingByInvitee[member.id];
   if (!inviterId) return;
   delete data.pendingByInvitee[member.id];
+  data.credited = { ...data.credited, [member.id]: inviterId };
 
   const stats = data.inviters[inviterId] ?? { count: 0, claimed: [] };
   const previousCount = stats.count;
@@ -292,9 +313,26 @@ async function notifyMilestone(guild: Guild, inviterId: string, count: number, r
     )
     .setFooter({ text: INVITES_FOOTER, iconURL: guild.client.user.displayAvatarURL() });
 
-  await inviter.send({ embeds: [embed], components: [row] }).catch(() => {
+  await inviter.send({ embeds: [embed], components: [row] }).catch(async () => {
     log.info("invitaciones", `No pude mandarle el DM del hito a ${inviter.user.tag} (tiene los DMs cerrados).`);
+    await sendToLog(
+      guild,
+      `🎁 <@${inviterId}> llegó a **${count} invitados verificados** (${reward}) pero tiene los DMs cerrados. Puede reclamarlo con \`/invitaciones reclamar\`.`,
+    );
   });
+}
+
+/** Marca un hito como reclamado y avisa al staff para que entregue la recompensa. */
+async function recordClaim(guild: Guild, data: InvitesData, userId: string, count: number): Promise<void> {
+  const stats = data.inviters[userId];
+  if (!stats || stats.claimed.includes(count)) return;
+  stats.claimed.push(count);
+  await setData(guild.id, data);
+  const milestone = (await getMilestones(guild.id)).find((m) => m.count === count);
+  await sendToLog(
+    guild,
+    `🎁 <@${userId}> llegó a **${count} invitados verificados** y reclamó la recompensa: ${milestone?.reward ?? "—"}. Hay que entregársela a mano.`,
+  );
 }
 
 async function claim(i: ButtonInteraction): Promise<void> {
@@ -317,15 +355,8 @@ async function claim(i: ButtonInteraction): Promise<void> {
     await i.reply(ephemeral("Ya habías reclamado este hito."));
     return;
   }
-  stats.claimed.push(count);
-  await setData(guild.id, data);
   await i.update({ components: [] });
-
-  const milestone = (await getMilestones(guild.id)).find((m) => m.count === count);
-  await sendToLog(
-    guild,
-    `🎁 <@${i.user.id}> llegó a **${count} invitados verificados** y reclamó la recompensa: ${milestone?.reward ?? "—"}. Hay que entregársela a mano.`,
-  );
+  await recordClaim(guild, data, i.user.id, count);
   await i.followUp(ephemeral("✅ Reclamo enviado, el staff te va a contactar para entregarte la recompensa."));
 }
 
@@ -386,6 +417,9 @@ const invitesCommand: Command = {
         ),
     )
     .addSubcommand((s) => s.setName("hitos").setDescription("Lista los hitos y sus recompensas"))
+    .addSubcommand((s) =>
+      s.setName("reclamar").setDescription("Reclama los hitos que alcanzaste y todavía no cobraste (por si no te llegó el DM)"),
+    )
     .addSubcommandGroup((g) =>
       g
         .setName("hito")
@@ -487,6 +521,20 @@ const invitesCommand: Command = {
 
     const data = await getData(guild.id);
 
+    if (sub === "reclamar") {
+      const stats = data.inviters[interaction.user.id];
+      const pending = (await getMilestones(guild.id)).filter((m) => stats && m.count <= stats.count && !stats.claimed.includes(m.count));
+      if (pending.length === 0) {
+        await interaction.reply(ephemeral("No tenés hitos pendientes de reclamar."));
+        return;
+      }
+      for (const m of pending) await recordClaim(guild, data, interaction.user.id, m.count);
+      await interaction.reply(
+        ephemeral(`✅ Reclamaste ${pending.map((m) => `**${m.count}** (${m.reward})`).join(", ")}. El staff te va a contactar para entregarte la recompensa.`),
+      );
+      return;
+    }
+
     if (sub === "ver") {
       const target = interaction.options.getUser("miembro") ?? interaction.user;
       const count = data.inviters[target.id]?.count ?? 0;
@@ -550,8 +598,14 @@ export const invites: Feature = {
     // Mantener la foto al día cuando se crea una invitación (necesita el intent GuildInvites).
     // Al BORRARSE una no refrescamos: si se borró por agotarse, la detección necesita verla en la
     // foto "de antes". Se actualiza sola en el próximo ingreso.
+    // Se suma solo esa invitación a la foto (no se vuelve a leer todo): releer podía "tragarse" el uso
+    // de alguien que acababa de entrar y dejarlo sin invitador.
     client.on(Events.InviteCreate, (invite) => {
-      if (invite.guild && "invites" in invite.guild) refreshCache(invite.guild).catch(() => {});
+      if (!invite.guild) return;
+      const cached = inviteCache.get(invite.guild.id);
+      if (!cached) return;
+      const snap: InviteSnapshot = { code: invite.code, uses: invite.uses ?? 0, inviterId: invite.inviter?.id, maxUses: invite.maxUses ?? 0 };
+      inviteCache.set(invite.guild.id, [...cached.filter((c) => c.code !== snap.code), snap]);
     });
     client.on(Events.GuildMemberAdd, (member) => queueMemberAdd(member));
     client.on(Events.GuildMemberRemove, (member) => {

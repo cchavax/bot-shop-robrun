@@ -1,6 +1,6 @@
 /**
  * Categorías de ticket. Cada servidor puede armar las suyas con `/ticket categoria agregar`;
- * mientras no lo haga, se usan estas por defecto (las de Aura Craft).
+ * mientras no lo haga, se usan estas por defecto (las de la shop).
  *
  * key       = identificador corto (sin espacios), va en el nombre del canal.
  * staffFrom = (solo en las de por defecto) nombre del rango MÍNIMO que atiende esta categoría,
@@ -42,31 +42,31 @@ export const MAX_QUESTION_LENGTH = 45;
 export const TICKET_CATEGORIES: readonly TicketCategory[] = [
   {
     key: "soporte",
-    label: "Soporte",
-    emoji: "<:64005web:1565185117029138462>",
-    description: "Dudas o ayuda general.",
+    label: "Soporte general",
+    emoji: "💬",
+    description: "Dudas y ayuda general",
     staffFrom: "Helper Jr",
   },
   {
-    key: "reporte",
-    label: "Reportar jugador",
-    emoji: "<:report_message:1565181456924282891>",
-    description: "Reportar a un jugador.",
+    key: "compras",
+    label: "Compras",
+    emoji: "🛒",
+    description: "Pedidos y pagos",
+    staffFrom: "Helper Jr",
+  },
+  {
+    key: "reportes",
+    label: "Reportes",
+    emoji: "🚨",
+    description: "Reportar usuario",
     staffFrom: "Moderador Jr",
   },
   {
-    key: "apelacion",
-    label: "Apelar sanción",
-    emoji: "<:13206moderateur:1565184381956522084>",
-    description: "Apelar una sanción.",
+    key: "partnerships",
+    label: "Partnerships",
+    emoji: "🤝",
+    description: "Colaboraciones",
     staffFrom: "Moderador Sr",
-  },
-  {
-    key: "otro",
-    label: "Otro",
-    emoji: "<:forum_badge:1565181030732795945>",
-    description: "Otra consulta.",
-    staffFrom: "Helper Jr",
   },
 ];
 

@@ -23,18 +23,18 @@ import { channelProblem, roleProblem } from "../health.js";
 import { log } from "../log.js";
 import { getValue, setValue } from "../store.js";
 import type { Command, Feature, HealthCheck } from "../types.js";
-import { brandEmbed, ephemeral } from "../ui.js";
+import { brandEmbed, ephemeral, serverName } from "../ui.js";
 import { creditVerifiedInvite, pendingInvitees } from "./invites/index.js";
 
 const CONFIG_KEY = "verification";
 const VERIFY_BUTTON_ID = "verification:verify";
-export const VERIFY_EMOJI = "<a:black_verification:1565149595007189052>";
+export const VERIFY_EMOJI = "✅";
 // Emoji y color del panel/botón (distintos del que usa la bienvenida y el de éxito, que quedan con VERIFY_EMOJI).
-const PANEL_EMOJI = "<a:verified_blue:1565363775211569192>";
+const PANEL_EMOJI = "✅";
 const EMOJI = {
-  notConfigured: "<:2816mute:1565184168151879720>",
-  alreadyVerified: "<:16121certifier:1565184454949863434>",
-  roleFailed: "<:45228cybersecurite:1565184722051539094>",
+  notConfigured: "🔇",
+  alreadyVerified: "✅",
+  roleFailed: "🔐",
 };
 export const VERIFY_FOOTER = "Sistema de Verificación";
 const VERIFY_COLOR = 0x3498db;
@@ -52,9 +52,36 @@ export const getVerifyChannelId = async (guildId: string): Promise<string | unde
 
 function verifyRow(): ActionRowBuilder<ButtonBuilder> {
   return new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder().setCustomId(VERIFY_BUTTON_ID).setEmoji(PANEL_EMOJI).setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(VERIFY_BUTTON_ID).setLabel("Verificarme · Verify · Verificar").setEmoji(PANEL_EMOJI).setStyle(ButtonStyle.Success),
   );
 }
+
+// ---------- idiomas: el panel va en los tres, las respuestas en el idioma de Discord de cada persona ----------
+type Lang = "es" | "en" | "pt";
+const langOf = (locale: string): Lang => (locale.startsWith("pt") ? "pt" : locale.startsWith("en") ? "en" : "es");
+
+const TEXT = {
+  notConfigured: {
+    es: "La verificación todavía no está configurada. Avisa a un admin.",
+    en: "Verification is not set up yet. Let an admin know.",
+    pt: "A verificação ainda não foi configurada. Avise um admin.",
+  },
+  already: {
+    es: "Ya estás verificado, no hace falta que lo hagas de nuevo.",
+    en: "You are already verified, no need to do it again.",
+    pt: "Você já está verificado, não precisa fazer de novo.",
+  },
+  failed: {
+    es: "No pude darte el rol. Avisa a un admin para que revise mis permisos.",
+    en: "I couldn't give you the role. Let an admin know so they can check my permissions.",
+    pt: "Não consegui te dar o cargo. Avise um admin para revisar minhas permissões.",
+  },
+  done: {
+    es: (role: string, server: string) => `¡Listo! Ahora tienes el rol ${role}. ¡Bienvenido a ${server}!`,
+    en: (role: string, server: string) => `Done! You now have the ${role} role. Welcome to ${server}!`,
+    pt: (role: string, server: string) => `Pronto! Agora você tem o cargo ${role}. Bem-vindo ao ${server}!`,
+  },
+} as const;
 
 // ---------- comandos ----------
 const verificationCommand: Command = {
@@ -113,10 +140,15 @@ const verificationCommand: Command = {
       return;
     }
 
+    const name = await serverName(guild);
     const embed = (await brandEmbed(guild))
       .setColor(VERIFY_COLOR)
-      .setTitle(`${PANEL_EMOJI} Verificación`)
-      .setDescription(`Tocá el botón de abajo para recibir el rango de <@&${cfg.roleId}> y desbloquear el resto del servidor.`)
+      .setTitle("Verificación · Verification · Verificação")
+      .setDescription(
+        `🇦🇷 - **¡Hola!** Bienvenid@ a __${name}__. Para obtener acceso a todos nuestros canales, haz clic en el botón de abajo.\n\n` +
+          `🇺🇸 - **Hello!** Welcome to __${name}__. To gain access to all of our channels, click the button below.\n\n` +
+          `🇧🇷 - **Olá!** Bem-vindo ao __${name}__. Para ter acesso a todos os nossos canais, clique no botão abaixo.`,
+      )
       .setThumbnail(interaction.client.user.displayAvatarURL())
       .setFooter({ text: VERIFY_FOOTER, iconURL: interaction.client.user.displayAvatarURL() });
     const sent = await target.send({ embeds: [embed], components: [verifyRow()] }).catch(() => null);
@@ -134,14 +166,15 @@ const verificationCommand: Command = {
 async function verify(i: ButtonInteraction): Promise<void> {
   const guild = i.guild;
   if (!guild) return;
+  const lang = langOf(i.locale);
   const cfg = await getConfig(guild.id);
   if (!cfg.roleId) {
-    await i.reply(ephemeral(`${EMOJI.notConfigured} La verificación todavía no está configurada. Avisale a un admin.`));
+    await i.reply(ephemeral(`${EMOJI.notConfigured} ${TEXT.notConfigured[lang]}`));
     return;
   }
   const member = i.member as GuildMember;
   if (member.roles.cache.has(cfg.roleId)) {
-    await i.reply(ephemeral(`${EMOJI.alreadyVerified} Ya estás verificado, no hace falta que lo hagas de nuevo.`));
+    await i.reply(ephemeral(`${EMOJI.alreadyVerified} ${TEXT.already[lang]}`));
     return;
   }
   try {
@@ -149,12 +182,12 @@ async function verify(i: ButtonInteraction): Promise<void> {
   } catch (err) {
     const problem = await roleProblem(guild, cfg.roleId);
     log.error("verificacion", `No pude darle el rol a ${member.user.tag} en ${guild.name}${problem ? ` (${problem})` : ""}`, err);
-    await i.reply(ephemeral(`${EMOJI.roleFailed} No pude darte el rol. Avisale a un admin para que revise mis permisos.`));
+    await i.reply(ephemeral(`${EMOJI.roleFailed} ${TEXT.failed[lang]}`));
     return;
   }
   await creditVerifiedInvite(member).catch((err) => log.error("invitaciones", "Error acreditando invitación", err));
   await i.reply({
-    content: `${VERIFY_EMOJI} ¡Listo! Ahora tenés el rango de <@&${cfg.roleId}>. ¡Bienvenido al servidor!`,
+    content: `${VERIFY_EMOJI} ${TEXT.done[lang](`<@&${cfg.roleId}>`, await serverName(guild))}`,
     flags: MessageFlags.Ephemeral,
   });
 }

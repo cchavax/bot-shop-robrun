@@ -33,15 +33,15 @@ const DISLIKE_BUTTON_ID = "suggestion:vote:dislike";
 const RESOLVE_BUTTON_ID = "suggestion:resolve";
 const RESOLVE_MODAL_PREFIX = "suggestion:resolve:";
 
-const SUGGESTION_EMOJI = "<a:lightbulb:1565387032723988563>";
-const CLOCK_EMOJI = "<:icon_clock:1565386192193716364>";
+const SUGGESTION_EMOJI = "💡";
+const CLOCK_EMOJI = "🕒";
 // Voto de la gente (botones 1 y 2).
-const LIKE_EMOJI = "<:84613like:1565185331685359727>";
-const DISLIKE_EMOJI = "<:63157dislike:1565185083206537287>";
+const LIKE_EMOJI = "👍";
+const DISLIKE_EMOJI = "👎";
 // Decisión del staff (botón 3, con motivo): check/cruz, distintos del like/dislike del voto.
-const RESOLVE_EMOJI = "<:11569crayon:1565184356782182430>";
-const ACCEPT_EMOJI = "<:60226check:1565185016537948240>";
-const REJECT_EMOJI = "<:19463croix:1565184487090819104>";
+const RESOLVE_EMOJI = "✏️";
+const ACCEPT_EMOJI = "✅";
+const REJECT_EMOJI = "❌";
 
 const SUGGESTION_FOOTER = "Sistema de Sugerencias";
 const PENDING_COLOR = 0xf1c40f;

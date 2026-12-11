@@ -18,13 +18,19 @@ import { brandEmbed, ephemeral, serverName } from "../ui.js";
 import { VERIFY_EMOJI, getVerifyChannelId } from "./verification.js";
 
 const CONFIG_KEY = "welcome";
-const WAVE_EMOJI = "<a:wave:1565153135184449637>";
+const WAVE_EMOJI = "👋";
 // Blanco: Discord toma 0xffffff como "sin color", por eso va uno apenas distinto.
 const WELCOME_COLOR = 0xfffffe;
 export const WELCOME_FOOTER = "Sistema de Bienvenidas";
 
 interface WelcomeConfig {
   channelId?: string;
+  /** Canal de novedades / anuncios (opcional, sale en la lista de canales del saludo). */
+  newsChannelId?: string;
+  /** Canal de feedback de clientes (opcional). */
+  feedbackChannelId?: string;
+  /** Canal de pruebas de entrega / vouches (opcional). */
+  proofsChannelId?: string;
 }
 
 const getConfig = (guildId: string): Promise<WelcomeConfig> => getValue<WelcomeConfig>(guildId, CONFIG_KEY, {});
@@ -46,6 +52,15 @@ const welcomeCommand: Command = {
             .setDescription("Canal de bienvenidas")
             .addChannelTypes(ChannelType.GuildText)
             .setRequired(true),
+        )
+        .addChannelOption((o) =>
+          o.setName("novedades").setDescription("Canal de novedades o anuncios (sale en el saludo)").addChannelTypes(ChannelType.GuildText),
+        )
+        .addChannelOption((o) =>
+          o.setName("feedback").setDescription("Canal de feedback de clientes (sale en el saludo)").addChannelTypes(ChannelType.GuildText),
+        )
+        .addChannelOption((o) =>
+          o.setName("pruebas").setDescription("Canal de pruebas / vouches (sale en el saludo)").addChannelTypes(ChannelType.GuildText),
         ),
     )
     .addSubcommand((s) =>
@@ -60,7 +75,15 @@ const welcomeCommand: Command = {
 
     if (sub === "config") {
       const canal = interaction.options.getChannel("canal", true);
-      await setValue(guild.id, CONFIG_KEY, { channelId: canal.id } satisfies WelcomeConfig);
+      const cfg = await getConfig(guild.id);
+      const next: WelcomeConfig = {
+        ...cfg,
+        channelId: canal.id,
+        newsChannelId: interaction.options.getChannel("novedades")?.id ?? cfg.newsChannelId,
+        feedbackChannelId: interaction.options.getChannel("feedback")?.id ?? cfg.feedbackChannelId,
+        proofsChannelId: interaction.options.getChannel("pruebas")?.id ?? cfg.proofsChannelId,
+      };
+      await setValue(guild.id, CONFIG_KEY, next satisfies WelcomeConfig);
       const problem = await channelProblem(guild, canal.id);
       await interaction.reply(
         ephemeral(
@@ -93,15 +116,29 @@ async function onMemberAdd(member: GuildMember): Promise<void> {
   }
 
   const verifyChannelId = await getVerifyChannelId(member.guild.id);
-  const verifyLine = verifyChannelId
-    ? `\n\n${VERIFY_EMOJI} Pasá por <#${verifyChannelId}> y verificate para acceder al resto de los canales y poder jugar.`
-    : "";
+  const name = await serverName(member.guild);
+  const steps: string[] = [];
+  if (verifyChannelId) {
+    steps.push(`${VERIFY_EMOJI} **Verificación:** pasa por <#${verifyChannelId}> y verifícate para acceder al resto de los canales.`);
+  }
+  if (cfg.newsChannelId) {
+    steps.push(`📢 **Información importante:** visita <#${cfg.newsChannelId}> para estar al día con las últimas novedades y evitar cualquier inconveniente.`);
+  }
+  const trust = [cfg.feedbackChannelId, cfg.proofsChannelId].filter((id): id is string => Boolean(id)).map((id) => `<#${id}>`);
+  if (trust.length > 0) {
+    steps.push(`🤝 **Comunidad y confianza:** no te pierdas ${trust.join(" y ")} para conocer nuestras ventas positivas y fortalecer la confianza dentro de nuestro servidor.`);
+  }
+  const guide =
+    steps.length > 0
+      ? `\n\n🔍 ¡Atención! Para asegurar una experiencia fluida y sin problemas, te invitamos a visitar los siguientes canales:\n\n` +
+        steps.map((line, idx) => `**${idx + 1} -** ${line}`).join("\n\n")
+      : "";
   const embed = (await brandEmbed(member.guild))
     .setColor(WELCOME_COLOR)
-    .setTitle(`${WAVE_EMOJI} ¡Bienvenido/a!`)
+    .setTitle("Bienvenido")
     .setDescription(
-      `¡Hola <@${member.id}>! Bienvenido/a a **${await serverName(member.guild)}**. ` +
-        `Sos el miembro **#${member.guild.memberCount}**.${verifyLine}`,
+      `**¡Hola <@${member.id}>, estamos encantados de tenerte en __${name}__!**${guide}\n\n` +
+        `${WAVE_EMOJI} Eres el miembro **#${member.guild.memberCount}**.`,
     )
     .setAuthor({ name: member.user.username, iconURL: member.user.displayAvatarURL() })
     .setThumbnail(member.user.displayAvatarURL())

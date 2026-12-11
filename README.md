@@ -16,7 +16,6 @@ Bot de Discord en TypeScript + discord.js v14. Se construye **sistema por sistem
 | 4 | Conteo de invitaciones y recompensas por hitos | ⚠️ la detección de invitaciones todavía no se confirmó en vivo |
 | 5 | Sugerencias, encuestas, sorteos (con cancelar) | ✅ probado en vivo (cancelar: falta probarlo) |
 | 6 | Registro del servidor (`/logs`) | ✅ listo (falta probarlo en vivo) |
-| 7 | Integración con Minecraft | ✅ puente `/mcbridge` (el plugin vive aparte, en `../minecraft-plugin`) |
 | 8 | Moderación con historial, automod, anuncios programados | ✅ listo (testeado; falta probarlo en vivo) |
 | 9 | Base de datos (PostgreSQL) y hosting | ⏳ al final, cuando todo funcione |
 
@@ -54,7 +53,7 @@ Al prender, la consola muestra cada servidor con el estado de cada sistema, y lo
 - `/staff rango agregar rol:<rol> tag:<texto> [abreviatura] [grupo]`: suma un rol como rango (o lo edita). El **orden lo da la posición del rol** en Ajustes → Roles. Los rangos con el mismo **grupo** cuentan como el mismo nivel al derivar un ticket (ej. Mod Sr, Mod y Mod Jr en el grupo "Moderador").
 - `/staff rango quitar rol:<rol>` y `/staff restablecer` (vuelve a la plantilla).
 - Si un servidor no configura nada, se usa la **plantilla por nombre** de `src/ranks.ts` (Owner, Head Staff, Admin Sr…). Al agregar o quitar el primer rango, se copia la plantilla como punto de partida, así no se pierde nada.
-- Los usan los tags de apodo, quién atiende cada categoría de ticket y a quién se deriva.
+- Los usan los tickets: quién atiende cada categoría de ticket y a quién se deriva.
 
 ## Moderación
 
@@ -82,20 +81,6 @@ Al prender, la consola muestra cada servidor con el estado de cada sistema, y lo
 - `/logs config canal:<canal>` / `/logs desactivar`. Requiere **Gestionar servidor**.
 - Anota entradas y salidas (y expulsiones), baneos y desbaneos, mensajes editados y borrados, cambios de apodo y de roles, boosts, canales creados/borrados y movimientos en canales de voz. Con **Ver registro de auditoría**, también quién baneó/expulsó.
 
-## Sistema 1: tags de apodo
-
-- `/tags ver miembro:@alguien`: muestra el rango detectado y el apodo que le correspondería, sin cambiar nada.
-- `/tags sincronizar`: aplica el tag a todo el staff de una vez. Es de uso manual, para etiquetar al staff que ya tenía rol antes de que existiera el bot.
-- Ambos piden el permiso **Gestionar roles**.
-
-**Cómo funciona**
-- Los rangos viven en `src/ranks.ts`, **resueltos por nombre de rol**: el rol en Discord tiene que llamarse igual (Head Staff, Moderador Sr, etc.). Se ignoran los adornos al principio y al final del nombre, así que `・ Moderador Sr` y `🛡️ Moderador Sr` funcionan igual que `Moderador Sr`.
-- Si alguien tiene varios rangos, gana el más alto de la lista.
-- El apodo se arma como `[Tag] nombre`, por ejemplo `[Head Staff] .cchava`. Si pasa de 32 caracteres usa la abreviatura (`Mod Sr`, `HS`) y, si aun así no entra, recorta el nombre.
-- **El tag cambia solo cuando cambia el rango principal** de la persona: se le asigna un rango, la suben o bajan, o se lo sacan (ahí se le quita el tag).
-- No hace nada si la persona cambia su apodo, ni si le agregan roles que no son de rango (Eventos, Builders...), ni un rango más bajo que el que ya tiene.
-- Los corchetes ajenos (ej. `[ES] Juan`) no se tocan.
-
 ## Sistema 2: tickets
 
 ### Configuración (una sola vez, requiere permiso **Gestionar servidor**)
@@ -114,7 +99,9 @@ Al prender, la consola muestra cada servidor con el estado de cada sistema, y lo
 - El estado del ticket (quién lo abrió, categoría, quién lo reclamó) se guarda en `data/config.json` (antes iba en el tema del canal, pero Discord solo deja cambiarlo 2 veces cada 10 minutos y reclamar/derivar seguido se colgaba).
 - Los administradores del servidor siempre cuentan como staff, aunque el servidor use otros nombres de rango.
 
-### Postulaciones (staff, builder, social)
+### Postulaciones (staff, builder, social) — DESACTIVADAS
+
+> Apagadas por ahora con `APPLICATIONS_ENABLED = false` en `src/features/tickets/applicationCategories.ts`. El código y los datos siguen ahí: poniéndolo en `true` y reiniciando vuelven los comandos de abajo.
 
 - `/ticket postulaciones panel [canal]`: publica un panel aparte, con botones solo de emoji, para postularse a staff/builder/social. Editá la lista en `src/features/tickets/applicationCategories.ts`.
 - `/ticket postulaciones abrir categoria:<...>` / `cerrar categoria:<...>`: por defecto todas arrancan cerradas (no se buscan todo el tiempo). El propio panel se actualiza solo al abrir/cerrar: cada categoría muestra 🟢 (se acepta) o 🔴 (cerrada, el botón queda deshabilitado), con una leyenda explicando los dos colores.
@@ -139,9 +126,9 @@ Al prender, la consola muestra cada servidor con el estado de cada sistema, y lo
 
 ## Sistema 3a: bienvenida
 
-- `/bienvenida config canal:<canal>`: canal donde se saluda a quien se une. Requiere **Gestionar roles**.
+- `/bienvenida config canal:<canal> [novedades] [feedback] [pruebas]`: canal donde se saluda a quien se une, y opcionalmente los canales que aparecen en la lista de la bienvenida (novedades, feedback, pruebas). Requiere **Gestionar roles**.
 - `/bienvenida simular`: manda el mensaje de bienvenida como si el que lo corrió se acabara de unir. Es solo para probar sin tener que salir y volver a entrar al servidor.
-- Al unirse alguien nuevo, se manda un mensaje en el canal configurado, con un link directo al canal del panel de verificación (si ya se publicó).
+- Al unirse alguien nuevo, se manda un saludo con una guía numerada de canales: verificación (si ya se publicó el panel) y los opcionales de arriba. El panel de verificación va en español, inglés y portugués, y las respuestas del botón salen en el idioma de Discord de cada persona.
 
 ## Sistema 3b: verificación
 
@@ -160,9 +147,11 @@ Al prender, la consola muestra cada servidor con el estado de cada sistema, y lo
 - `/invitaciones ver [miembro]`: cuántos invitados verificados tiene alguien (por defecto, quien lo corre).
 - `/invitaciones top`: ranking de invitadores.
 - `/invitaciones hitos`: lista los hitos y su recompensa.
+- `/invitaciones reclamar`: cobra los hitos alcanzados que no se hayan reclamado (por si el DM no llegó).
 - `/invitaciones hito agregar cantidad recompensa` / `hito quitar cantidad`: hitos propios del servidor (requiere **Gestionar servidor**). Sin configurar, se usan los de `src/features/invites/milestones.ts`.
 - `/invitaciones config canal:<canal>`: canal propio donde se avisa cada ingreso (con quién invitó), cada verificación y cada reclamo. Requiere **Gestionar servidor**.
 - Al llegar a un hito, el bot le manda un DM al invitador con un botón **Reclamar**. Al tocarlo, se avisa en el canal configurado arriba para que el staff le entregue la recompensa a mano — todavía no hay vínculo con el juego para hacerlo automático.
+- Quien se va y vuelve a entrar no suma dos veces, y los bots no cuentan. Si el bot no puede leer las invitaciones en un ingreso, lo marca como "desconocido" en vez de acreditárselo a alguien por error.
 - El bot necesita el permiso **Gestionar servidor** para poder leer las invitaciones del servidor.
 
 ## Sistema 5a: sugerencias
@@ -213,7 +202,6 @@ src/
     moderation/             /warn, /mute, /ban…, historial y escala automática (logic.ts: duraciones)
     automod/                filtros de spam, links, invitaciones, menciones y raid (logic.ts: puro)
     announcements/          /anuncio: anuncios con formulario, programados y repetidos
-    nicknames.ts            sistema 1: tags de apodo
     tickets/
       index.ts              sistema 2: panel, abrir, reclamar, cerrar
       categories.ts         categorías por defecto + lógica pura (clave, emoji, quién atiende)

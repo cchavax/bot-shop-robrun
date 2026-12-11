@@ -77,3 +77,10 @@ describe("milestonesReached", () => {
     assert.deepEqual(milestonesReached(milestones, 5, 5), []);
   });
 });
+
+describe("detectUsedInvite: casos de borde", () => {
+  it("con la foto de antes vacía y una invitación con usos viejos, atribuye mal (por eso index.ts no compara sin foto)", () => {
+    const after = [{ code: "AAA", uses: 7, inviterId: "1" }];
+    assert.equal(detectUsedInvite([], after)?.code, "AAA");
+  });
+});

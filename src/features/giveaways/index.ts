@@ -40,14 +40,14 @@ const PRIZES_FIELD_ID = "prizes";
 const TITLE_FIELD_ID = "title";
 const MAX_TIMEOUT_MS = 2_147_483_647; // límite de setTimeout en Node (~24,8 días)
 
-const GIFT_EMOJI = "<:gift:1565168105997471815>";
-const ACTIVE_EMOJI = "<a:green_loading:1565385841730388059>";
-const ENDED_EMOJI = "<:invisible_offline_gray:1565168881675411586>";
-const GIVEAWAY_EMOJI = "<a:giveaway:1565385637706862644>";
-const WINNER_EMOJI = "<:23786proprietaire:1565184562802458644>";
-const PARTICIPANT_EMOJI = "<:19492membres:1565184515293581492>";
-const CLOCK_EMOJI = "<:icon_clock:1565386192193716364>";
-const CANCEL_EMOJI = "<:67516moins:1565185182691229767>";
+const GIFT_EMOJI = "🎁";
+const ACTIVE_EMOJI = "🟢";
+const ENDED_EMOJI = "⚪";
+const GIVEAWAY_EMOJI = "🎉";
+const WINNER_EMOJI = "👑";
+const PARTICIPANT_EMOJI = "👥";
+const CLOCK_EMOJI = "🕒";
+const CANCEL_EMOJI = "❌";
 const GIVEAWAY_FOOTER = "Sistema de Sorteos";
 const WINNER_COLOR = 0xe74c3c;
 

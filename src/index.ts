@@ -6,10 +6,8 @@ import { automod } from "./features/automod/index.js";
 import { boosts } from "./features/boosts.js";
 import { giveaways } from "./features/giveaways/index.js";
 import { invites } from "./features/invites/index.js";
-import { mcBridge } from "./features/mcBridge/index.js";
 import { memberCount } from "./features/memberCount.js";
 import { moderation } from "./features/moderation/index.js";
-import { nicknames } from "./features/nicknames.js";
 import { polls } from "./features/polls.js";
 import { getServerLogChannelId, serverLogs } from "./features/serverLogs.js";
 import { createSettings, healthEmbed, runHealthChecks } from "./features/settings.js";
@@ -30,7 +28,6 @@ const features: Feature[] = [
   staff,
   moderation,
   automod,
-  nicknames,
   tickets,
   welcome,
   verification,
@@ -41,7 +38,6 @@ const features: Feature[] = [
   polls,
   giveaways,
   announcements,
-  mcBridge,
 ];
 
 const commands = new Map<string, Command>();
